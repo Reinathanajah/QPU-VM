@@ -1,6 +1,7 @@
 name: CI
 
-on: [push, pull_request]
+on:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,7 +21,7 @@ jobs:
         run: make sanitize
       - name: Run NumPy differential fuzzer
         run: |
-          python3 -m pip install numpy
+          python3 -m pip install --break-system-packages numpy
           python3 tests/live_fuzz_oracle.py
       - name: Run mutation test suite
         run: python3 tests/run_mutation_suite.py

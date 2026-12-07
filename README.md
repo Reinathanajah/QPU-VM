@@ -6,7 +6,10 @@
   Header-Only C++20 Quantum Virtual Machine and Verification Suite (v2.3.0)
 </div>
 
-`qpu-vm` is a header-only, zero-dependency C++20 quantum virtual machine, open-system Kraus noise engine, IBM native-basis transpiler, and automated verification suite. Full mathematical derivations, compiler diagnostics, benchmark tables, and methodology are documented in **[`qpu_vm_technical_report.pdf`](qpu_vm_technical_report.pdf)**.
+> [!IMPORTANT]
+> **Full Technical Paper (PDF):** Read **[`qpu_vm_technical_report.pdf`](qpu_vm_technical_report.pdf)** for complete mathematical derivations, compiler assembly diagnostics, benchmark tables, PGFPlots figures, and verification results.
+
+`qpu-vm` is a header-only, zero-dependency C++20 quantum virtual machine, open-system Kraus noise engine, IBM native-basis transpiler, and automated verification suite.
 
 ## System Architecture
 
