@@ -1,0 +1,34 @@
+id,module,category,description,equivalent,status,detail
+sv_1q_sign,statevector.hpp,1Q kernel,Flip sign in 1Q real output term,no,KILLED_ASSERT,"[FAIL] Statevector reversibility, norm conservation, and exact Toffoli permutation"
+sv_x_noop,statevector.hpp,1Q kernel,Omit apply_x swap,no,KILLED_ASSERT,"[FAIL] Statevector reversibility, norm conservation, and exact Toffoli permutation"
+sv_z_noop,statevector.hpp,1Q kernel,Omit apply_z phase flip,no,KILLED_ASSERT,"[FAIL] Transpiler native-basis, coupling-edge, and probability equivalence"
+sv_cnot_mask,statevector.hpp,2Q kernel,CNOT swaps wrong mask offset (omits control),no,KILLED_ASSERT,"[FAIL] Transpiler native-basis, coupling-edge, and probability equivalence"
+sv_cz_noop,statevector.hpp,2Q kernel,CZ omits phase negation,no,KILLED_ASSERT,"[FAIL] Transpiler native-basis, coupling-edge, and probability equivalence"
+sv_cphase_conj,statevector.hpp,2Q kernel,CPhase uses conjugate phase (-theta),no,KILLED_ASSERT,"[FAIL] Transpiler native-basis, coupling-edge, and probability equivalence"
+sv_toffoli_noop,statevector.hpp,3Q kernel,Toffoli replaced with identity (no-op),no,KILLED_ASSERT,"[FAIL] Statevector reversibility, norm conservation, and exact Toffoli permutation"
+sv_measure_norm,statevector.hpp,Measurement,measure_qubit normalizes by 1/p instead of 1/sqrt(p),no,KILLED_ASSERT,"[FAIL] Mid-circuit measurement renormalization (p not in {0,1}) and exact projection"
+sv_bitval_guard,statevector.hpp,Boundary,Disable invalid bit_val guard in probability_of_qubit,no,KILLED_ASSERT,"[FAIL] API boundary, constructor UB, NaN/Inf angle, empty Kraus, and OOB guards"
+dm_t1_exp,density_matrix.hpp,Thermal,Wrong T1 amplitude decay exponent (-t/T1 vs -t/2T1),no,KILLED_ASSERT,"[FAIL] Open-system Kraus completeness, analytic T1/T2 decay, 5 noise factories, and depolarizing conversion"
+dm_tphi_skip,density_matrix.hpp,Thermal,Disable pure dephasing channel (T_phi),no,KILLED_ASSERT,"[FAIL] Open-system Kraus completeness, analytic T1/T2 decay, 5 noise factories, and depolarizing conversion"
+dm_t2_bound,density_matrix.hpp,Invariant,Disable T2 <= 2*T1 physicality guard,no,KILLED_ASSERT,"[FAIL] Open-system Kraus completeness, analytic T1/T2 decay, 5 noise factories, and depolarizing conversion"
+dm_depol_scale,density_matrix.hpp,Depolarizing,Wrong Qiskit-lambda to Pauli-p factor (0.50 vs 0.75),no,KILLED_ASSERT,"[FAIL] Open-system Kraus completeness, analytic T1/T2 decay, 5 noise factories, and depolarizing conversion"
+dm_bitflip_axis,density_matrix.hpp,Noise factory,Swap Pauli X for Z inside bit_flip channel,no,KILLED_ASSERT,"[FAIL] Open-system Kraus completeness, analytic T1/T2 decay, 5 noise factories, and depolarizing conversion"
+dm_cnot_cols,density_matrix.hpp,2Q noise,Disable DensityMatrix::apply_cnot column swap,no,KILLED_ASSERT,"[FAIL] Teleportation feed-forward recovery, Haar-averaged thermal formula, and no-classical-bits ablation"
+dm_empty_kraus,density_matrix.hpp,Boundary,Disable empty Kraus channel guard in apply_kraus,no,KILLED_ASSERT,"[FAIL] API boundary, constructor UB, NaN/Inf angle, empty Kraus, and OOB guards"
+tr_h_angle,transpiler.hpp,Synthesis,Wrong H decomposition Rz angle (pi/4 vs pi/2),no,KILLED_ASSERT,"[FAIL] Transpiler native-basis, coupling-edge, and probability equivalence"
+tr_cphase_sign,transpiler.hpp,Synthesis,Wrong CPhase CNOT decomposition sign (+angle/2 vs -angle/2),no,KILLED_ASSERT,"[FAIL] Transpiler native-basis, coupling-edge, and probability equivalence"
+tr_swap_2cnot,transpiler.hpp,Routing,Emit only 2 CNOTs instead of 3 for routed SWAP,no,KILLED_ASSERT,"[FAIL] Transpiler native-basis, coupling-edge, and probability equivalence"
+tr_lost_l2p,transpiler.hpp,Routing,Forget to update logical-to-physical map after SWAP,no,KILLED_ASSERT,"[FAIL] Transpiler native-basis, coupling-edge, and probability equivalence"
+tr_budget_1q,transpiler.hpp,Budget,Use single_qubit_gates instead of two_qubit_gates in error budget,no,KILLED_ASSERT,"[FAIL] Deterministic 4Q QFT transpilation counts, error budget, and teleportation coherence ceiling bisection"
+algo_qft_sign,algorithms.hpp,QFT,Flip QFT controlled-phase sign,no,KILLED_ASSERT,[FAIL] QFT complex amplitude agreement with exact DFT matrix
+algo_teleport_ff,algorithms.hpp,Teleport,Wrong teleportation feed-forward (Z instead of X on m1==1),no,KILLED_ASSERT,"[FAIL] Teleportation feed-forward recovery, Haar-averaged thermal formula, and no-classical-bits ablation"
+algo_grover_oracle,algorithms.hpp,Grover,Omit Grover oracle phase inversion,no,KILLED_ASSERT,[FAIL] Randomized Deutsch-Jozsa affine oracles and Grover rotation
+algo_modpow_sq,algorithms.hpp,Shor/QPE,Corrupt modular exponentiation squaring step,no,KILLED_ASSERT,[FAIL] Statevector QPE (permutation oracle) order finding and Shor post-processing
+algo_shor_halfpow,algorithms.hpp,Shor/Post,Compute a^r instead of a^(r/2) in shor_postprocess,no,KILLED_ASSERT,[FAIL] Statevector QPE (permutation oracle) order finding and Shor post-processing
+algo_grover_oob,algorithms.hpp,Boundary,Disable Grover out-of-bounds target index guard,no,KILLED_CRASH,rc=-6
+algo_tele_t2_guard,algorithms.hpp,Boundary,Disable teleportation T2 <= 2*T1 guard at zero delay,no,KILLED_ASSERT,"[FAIL] API boundary, constructor UB, NaN/Inf angle, empty Kraus, and OOB guards"
+qec_syndrome_swap,qec.hpp,QEC,Swap syndrome diagnosis for qubit 0 and qubit 2,no,KILLED_ASSERT,[FAIL] Randomized 3-qubit bit-flip QEC
+qec_parity_cnot,qec.hpp,QEC,Omit Z0*Z1 parity ancilla CNOT from data qubit 1,no,KILLED_ASSERT,[FAIL] Randomized 3-qubit bit-flip QEC
+types_rx_sign,types.hpp,Gate algebra,Flip Rx rotation angle sign (+s vs -s),no,KILLED_ASSERT,"[FAIL] Statevector reversibility, norm conservation, and exact Toffoli permutation"
+types_finite_guard,types.hpp,Boundary,Disable finite-angle NaN/Inf guard in check_finite_angle,no,KILLED_ASSERT,"[FAIL] API boundary, constructor UB, NaN/Inf angle, empty Kraus, and OOB guards"
+types_pauli_y_phase,types.hpp,Equivalent,Global phase on Pauli Y (Y -> -Y; physically equivalent),yes,SURVIVED_EQUIV,global-phase equivalent

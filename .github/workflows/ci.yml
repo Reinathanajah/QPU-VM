@@ -1,0 +1,26 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build C++20 targets
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+      - name: Run C++20 property and metamorphic test suite
+        run: ctest --test-dir build --output-on-failure
+      - name: Run AddressSanitizer and UndefinedBehaviorSanitizer checks
+        run: make sanitize
+      - name: Run NumPy differential fuzzer
+        run: |
+          python3 -m pip install numpy
+          python3 tests/live_fuzz_oracle.py
+      - name: Run mutation test suite
+        run: python3 tests/run_mutation_suite.py
