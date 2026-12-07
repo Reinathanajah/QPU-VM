@@ -19,8 +19,6 @@
 
 namespace {
 
-// Strictly parses an unsigned integer token without allowing negative wrap-around
-// (standard `iss >> std::size_t` silently accepts "-1" as SIZE_MAX).
 template <typename UInt>
 UInt parse_uint_token(const std::string& tok) {
     if (tok.empty() || tok[0] == '-' || tok[0] == '+') {
@@ -34,7 +32,6 @@ UInt parse_uint_token(const std::string& tok) {
     return static_cast<UInt>(val);
 }
 
-// Strictly parses a signed integer token with no trailing characters.
 int parse_int_token(const std::string& tok) {
     std::size_t pos = 0;
     const int val = std::stoi(tok, &pos, 10);
@@ -44,7 +41,6 @@ int parse_int_token(const std::string& tok) {
     return val;
 }
 
-// Strictly parses a finite IEEE-754 double token with no trailing characters.
 double parse_double_token(const std::string& tok) {
     std::size_t pos = 0;
     const double val = std::stod(tok, &pos);
@@ -71,7 +67,6 @@ void parse_one_arg(std::istringstream& iss, T& out) {
     }
 }
 
-// Parses exactly sizeof...(Args) typed arguments and rejects trailing garbage tokens.
 template <typename... Args>
 void require_args(std::istringstream& iss, Args&... args) {
     (parse_one_arg(iss, args), ...);
@@ -81,7 +76,6 @@ void require_args(std::istringstream& iss, Args&... args) {
     }
 }
 
-// Rejects unexpected arguments on zero-argument commands (such as `probs`, `amps`, `qft`, `reset`).
 void require_no_args(std::istringstream& iss) {
     std::string extra;
     if (iss >> extra) {
@@ -89,8 +83,6 @@ void require_no_args(std::istringstream& iss) {
     }
 }
 
-// Runs the persistent stdin/stdout interactive VM session used both by interactive users
-// and by the Python differential fuzzing harness (`tests/live_fuzz_oracle.py`).
 int run_live_session() {
     std::mt19937_64 rng(std::random_device{}());
     qpu::Circuit circuit(2);
@@ -116,8 +108,7 @@ int run_live_session() {
             } else if (cmd == "init") {
                 std::size_t n = 0;
                 require_args(iss, n);
-                // Construct new Statevector before overwriting `circuit` so an invalid `n`
-                // leaves the previous session state completely intact (strong exception safety).
+
                 qpu::Statevector next_sv(n);
                 qpu::Circuit next_circuit(n);
                 sv = std::move(next_sv);
@@ -197,7 +188,7 @@ int run_live_session() {
                 const auto p_phys = sv_phys.probabilities();
                 const std::size_t dim = std::size_t{1} << circuit.num_qubits();
                 std::vector<double> p_mapped(dim, 0.0);
-                // Marginalize physical probabilities back into logical qubit order using l2p.
+
                 for (std::size_t idx = 0; idx < p_phys.size(); ++idx) {
                     std::size_t l_idx = 0;
                     for (std::size_t lq = 0; lq < circuit.num_qubits(); ++lq) {
@@ -270,7 +261,7 @@ int run_live_session() {
     return 0;
 }
 
-} // namespace
+}
 
 int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--live") {
@@ -280,7 +271,6 @@ int main(int argc, char** argv) {
     const bool export_csv = (argc > 1 && std::string(argv[1]) == "--export-csv");
     std::mt19937_64 rng(20261201ULL);
 
-    // [1] Hardware transpilation overhead across 3 coupling topologies for 4-qubit QFT.
     std::cout << "[1] Transpilation Cost (4-Qubit QFT; T2=100us, t_2q=50ns, p_2q=0.5%)\n";
     const auto qft4 = qpu::algo::build_qft_circuit(4, true);
     const std::vector<qpu::CouplingMap> maps = {
@@ -304,7 +294,6 @@ int main(int argc, char** argv) {
                   << " limit=" << eb.bottleneck << "\n";
     }
 
-    // [2] Haar-averaged thermal coherence ceiling for quantum teleportation.
     std::cout << "\n[2] Teleportation Haar-Averaged Thermal Coherence Model (F_bar > 2/3, v=0.2 km/us, lossless fiber)\n";
     struct Profile { std::string name; double t1; double t2; };
     const std::vector<Profile> profiles = {
@@ -315,7 +304,7 @@ int main(int argc, char** argv) {
 
     for (const auto& prof : profiles) {
         const double t_max = qpu::algo::solve_teleportation_max_delay(prof.t1, prof.t2, 2.0 / 3.0, 80);
-        const double d_max = 0.2 * t_max; // Idealized lossless optical fiber (c / n_fiber = 0.2 km/us)
+        const double d_max = 0.2 * t_max;
         const double f_500 = qpu::algo::teleportation_average_fidelity_thermal(prof.t1, prof.t2, 500.0, true);
         std::cout << "  " << std::left << std::setw(28) << prof.name
                   << " t_max=" << std::setprecision(2) << std::setw(6) << t_max << " us"
@@ -341,7 +330,6 @@ int main(int argc, char** argv) {
         }
     }
 
-    // [3] 3-qubit bit-flip error correction across all 4 single-qubit error cases.
     std::cout << "\n[3] 3-Qubit Bit-Flip QEC (Mid-Circuit Parity + Feed-Forward)\n";
     for (int err_q = -1; err_q <= 2; ++err_q) {
         const auto q = qpu::run_three_qubit_bitflip_qec(qpu::kPi / 3.0, err_q, rng);
@@ -351,7 +339,6 @@ int main(int argc, char** argv) {
                   << " F=" << std::setprecision(6) << q.logical_fidelity << "\n";
     }
 
-    // [4] Grover amplitude amplification and overcooking oscillation sweep.
     std::cout << "\n[4] Grover Overcooking Sweep (n=6, N=64, k_opt=6)\n";
     const double theta_g = std::asin(1.0 / std::sqrt(64.0));
     std::ofstream gcsv;
@@ -374,7 +361,6 @@ int main(int argc, char** argv) {
         if (export_csv) gcsv << k << "," << p_sim << "," << p_ana << "\n";
     }
 
-    // [5] Statevector QPE order finding & classical Shor factoring post-processing.
     std::cout << "\n[5] Statevector QPE Order Finding (Unitary Permutation Oracle) & Shor Post-Processing\n";
     auto run_shor = [&](std::uint64_t N, std::uint64_t a, std::size_t t) {
         const auto probs = qpu::algo::qpe_order_finding_distribution(a, N, t);
@@ -399,7 +385,6 @@ int main(int argc, char** argv) {
     run_shor(21, 2, 10);
     run_shor(21, 5, 10);
 
-    // [6] BB84 quantum key distribution under three eavesdropping rates.
     std::cout << "\n[6] BB84 QKD Simulation (20,000 qubits, abort threshold 11%)\n";
     for (double eve : {0.0, 0.2, 1.0}) {
         const auto rep = qpu::algo::simulate_bb84(20000, eve, rng);

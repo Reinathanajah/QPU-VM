@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-"""Reproducible matrix-free NumPy QFT scaling benchmark.
 
-Measures median wall-clock execution time of a matrix-free NumPy tensor-contraction QFT
-(including bit-reversal SWAPs, matching `qpu::algo::build_qft_circuit(n, true)`) across
-n = 4..20 qubits and writes CSV output to stdout.
-
-Usage:
-    python3 benchmarks/bench_numpy_qft.py > data/qft_numpy_bench.csv
-"""
 
 import math
 import statistics
@@ -18,7 +10,7 @@ H_GATE = np.array([[1.0, 1.0], [1.0, -1.0]], dtype=np.complex128) / math.sqrt(2.
 
 
 def apply_1q(psi: np.ndarray, n: int, q: int, gate: np.ndarray) -> np.ndarray:
-    """Applies a 2x2 gate to little-endian qubit q via NumPy tensor contraction."""
+
     tensor = psi.reshape([2] * n)
     axis = n - 1 - q
     tensor = np.tensordot(gate, tensor, axes=([1], [axis]))
@@ -27,7 +19,7 @@ def apply_1q(psi: np.ndarray, n: int, q: int, gate: np.ndarray) -> np.ndarray:
 
 
 def apply_cphase(psi: np.ndarray, n: int, c: int, t_q: int, theta: float) -> np.ndarray:
-    """Applies controlled-phase exp(i*theta) on the |11> slice of qubits (c, t_q)."""
+
     tensor = psi.reshape([2] * n)
     idx = [slice(None)] * n
     idx[n - 1 - c] = 1
@@ -37,13 +29,13 @@ def apply_cphase(psi: np.ndarray, n: int, c: int, t_q: int, theta: float) -> np.
 
 
 def apply_swap(psi: np.ndarray, n: int, a: int, b: int) -> np.ndarray:
-    """Swaps axes corresponding to little-endian qubits a and b."""
+
     tensor = psi.reshape([2] * n)
     return np.swapaxes(tensor, n - 1 - a, n - 1 - b).reshape(-1).copy()
 
 
 def run_numpy_qft_inplace(psi: np.ndarray, n: int) -> np.ndarray:
-    """Executes full n-qubit QFT including bit-reversal SWAPs starting from preallocated `psi`."""
+
     for j in range(n - 1, -1, -1):
         psi = apply_1q(psi, n, j, H_GATE)
         for k in range(j):
@@ -57,8 +49,8 @@ def run_numpy_qft_inplace(psi: np.ndarray, n: int) -> np.ndarray:
 def main() -> None:
     print("n_qubits,numpy_mf_time_ms")
     for n in (4, 6, 8, 10, 12, 14, 15, 16, 18, 20):
-        # Allocate and initialize the statevector buffer OUTSIDE the timed window
-        # (matching Statevector(n) + sv.reset() outside t0..t1 in benchmarks/bench_qft.cpp).
+
+
         psi_buf = np.zeros(1 << n, dtype=np.complex128)
         psi_buf[0] = 1.0
         out = run_numpy_qft_inplace(psi_buf, n)

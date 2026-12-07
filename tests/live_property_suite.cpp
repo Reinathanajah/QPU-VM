@@ -1,19 +1,3 @@
-// ---------------------------------------------------------------------------
-// live_property_suite.cpp
-//
-// Self-contained C++20 verification suite exercising all six qpu-vm headers
-// across 16 entropy-seeded test groups:
-//   [1-2]  Continuous unitarity, unitary reversibility, norm conservation,
-//          and exhaustive 16-state Toffoli truth-table / superposition checks.
-//   [3]    Transpiler IBM native-basis, coupling-edge, and probability checks.
-//   [4]    Open-system CPTP invariants, analytic T1/T2 decay, and lambda<->p.
-//   [5-8]  Mid-circuit 3Q QEC, Deutsch-Jozsa, Grover, QPE/Shor, and BB84.
-//   [9-11] Exact complex QFT vs DFT, Haar teleportation + ablation, DM CNOT.
-//   [12-13] Post-measurement collapse renormalization and 3 metamorphic laws.
-//   [14-16] Constructor UB / NaN / OOB guards, GHZ dual-path shot histograms,
-//           and deterministic 4Q QFT transpilation + bisection root accuracy.
-// ---------------------------------------------------------------------------
-
 #include "qpu/algorithms.hpp"
 #include "qpu/density_matrix.hpp"
 #include "qpu/qec.hpp"
@@ -36,8 +20,6 @@
 
 namespace {
 
-// Return the exact unitary inverse U^\dagger of a single GateOp (up to global
-// phase for non-Hermitian gates like T and SX). Used to verify U^\dagger U|0> = |0>.
 qpu::GateOp invert_op(const qpu::GateOp& op) {
     using qpu::GateType;
     switch (op.type) {
@@ -53,8 +35,6 @@ qpu::GateOp invert_op(const qpu::GateOp& op) {
     }
 }
 
-// Generate a random n-qubit circuit of `len` gates mixing all 11 single-qubit
-// operations (65% weight) and all 4 two-qubit entangling/SWAP gates (35% weight).
 qpu::Circuit random_circuit(std::size_t n, std::size_t len, std::mt19937_64& rng) {
     qpu::Circuit c(n);
     std::uniform_real_distribution<double> u01(0.0, 1.0);
@@ -94,11 +74,10 @@ qpu::Circuit random_circuit(std::size_t n, std::size_t len, std::mt19937_64& rng
     return c;
 }
 
-} // namespace
+}
 
 int main() {
-    // Compile-time verification that adjoint() and matmul() are strictly ISO C++20 constexpr
-    // (portable across GCC, Clang, and MSVC STL without non-standard constexpr std::complex ops).
+
     constexpr auto sx_unitary_check = qpu::gates::matmul(qpu::gates::adjoint(qpu::gates::SX()), qpu::gates::SX());
     static_assert(sx_unitary_check[0][0].real() > 0.999999 && sx_unitary_check[0][0].real() < 1.000001);
     static_assert(sx_unitary_check[0][1].real() > -1e-9 && sx_unitary_check[0][1].real() < 1e-9);
@@ -119,7 +98,6 @@ int main() {
         }
     };
 
-    // 1. Randomized Unitarity over 200 continuous rotation angles
     bool all_unitary = true;
     for (int i = 0; i < 200; ++i) {
         const double a = ang_dist(rng);
@@ -131,7 +109,6 @@ int main() {
     }
     check(all_unitary, "Continuous rotation unitarity");
 
-    // 2. Randomized Unitary Reversibility & Norm Conservation (200 circuits, n=2..8) + Random Toffoli
     double max_rev_err = 0.0;
     double max_norm_err = 0.0;
     std::size_t rev_ops = 0;
@@ -152,7 +129,7 @@ int main() {
         sv.run(c_inv);
         max_rev_err = std::max(max_rev_err, std::abs(sv.probabilities()[0] - 1.0));
     }
-    // Exact Toffoli truth-table, amplitude-permutation, and involution check
+
     double max_toff_err = 0.0;
     for (int trial = 0; trial < 30; ++trial) {
         std::vector<std::size_t> q = {0, 1, 2, 3};
@@ -162,7 +139,6 @@ int main() {
         const std::size_t m2 = std::size_t{1} << c2;
         const std::size_t mt = std::size_t{1} << tgt;
 
-        // 1) Exhaustive 16-state computational basis truth table on first 5 random wire triples
         if (trial < 5) {
             for (std::size_t x = 0; x < 16; ++x) {
                 qpu::Statevector sv_b(4);
@@ -178,7 +154,6 @@ int main() {
             }
         }
 
-        // 2) Exact complex-amplitude permutation & involution on random 4-qubit superpositions
         qpu::Statevector sv(4);
         sv.run(random_circuit(4, 10, rng));
         const auto amps_before = sv.amplitudes();
@@ -196,7 +171,6 @@ int main() {
     check(max_rev_err < 1e-11 && max_norm_err < 1e-12 && max_toff_err < 1e-13,
           "Statevector reversibility, norm conservation, and exact Toffoli permutation");
 
-    // 3. Live Transpiler Routing & Native-Gate Equivalence (150 random circuits across 3 topologies)
     double max_tr_err = 0.0;
     std::size_t total_routed_swaps = 0;
     bool all_edges_and_native_valid = true;
@@ -244,7 +218,6 @@ int main() {
     check(all_edges_and_native_valid && max_tr_err < 1e-11,
           "Transpiler native-basis, coupling-edge, and probability equivalence");
 
-    // 4. Open-System CPTP & Kraus Completeness across 200 random parameter probes
     bool kraus_ok = true;
     double max_tr_drift = 0.0;
     double min_psd_det = 1.0;
@@ -284,7 +257,6 @@ int main() {
         const double det = std::real(dm.at(0, 0) * dm.at(1, 1) - dm.at(0, 1) * dm.at(1, 0));
         min_psd_det = std::min(min_psd_det, det);
 
-        // Analytic T1/T2 decay check
         const double p1_init = std::pow(std::sin(theta * 0.5), 2);
         const double coh_init = std::abs(std::sin(theta * 0.5) * std::cos(theta * 0.5));
         const double expected_p1 = p1_init * std::exp(-delay / t1);
@@ -292,7 +264,6 @@ int main() {
         max_thermal_err = std::max(max_thermal_err, std::abs(std::real(dm.at(1, 1)) - expected_p1));
         max_thermal_err = std::max(max_thermal_err, std::abs(std::abs(dm.at(0, 1)) - expected_coh));
 
-        // Analytic depolarizing convention check: Qiskit lambda vs Pauli p = 3*lambda/4
         try {
             qpu::DensityMatrix dm_q(1), dm_p(1);
             dm_q.apply_single_qubit(0, qpu::gates::Ry(theta));
@@ -321,8 +292,7 @@ int main() {
             ++rejected_unphysical;
         }
     }
-    // Functional closed-form checks on all 5 single-qubit noise factories (bit_flip, phase_flip,
-    // bit_phase_flip, amplitude_damping, phase_damping) plus large-unit scale invariance (t ~ 1e15).
+
     double max_chan_err = 0.0;
     for (int trial = 0; trial < 20; ++trial) {
         const double th = 0.2 + u01(rng) * (qpu::kPi - 0.4);
@@ -331,7 +301,6 @@ int main() {
         const double r11 = std::pow(std::sin(th * 0.5), 2);
         const double r01 = std::sin(th * 0.5) * std::cos(th * 0.5);
 
-        // bit_flip: (1-p)*rho + p*(X rho X)
         {
             qpu::DensityMatrix dm(1);
             dm.apply_single_qubit(0, qpu::gates::Ry(th));
@@ -339,7 +308,7 @@ int main() {
             max_chan_err = std::max(max_chan_err, std::abs(std::real(dm.at(0, 0)) - ((1.0 - p) * r00 + p * r11)));
             max_chan_err = std::max(max_chan_err, std::abs(std::real(dm.at(0, 1)) - r01));
         }
-        // phase_flip: (1-p)*rho + p*(Z rho Z) -> diagonals invariant, off-diagonals scaled by (1 - 2p)
+
         {
             qpu::DensityMatrix dm(1);
             dm.apply_single_qubit(0, qpu::gates::Ry(th));
@@ -347,7 +316,7 @@ int main() {
             max_chan_err = std::max(max_chan_err, std::abs(std::real(dm.at(0, 0)) - r00));
             max_chan_err = std::max(max_chan_err, std::abs(std::real(dm.at(0, 1)) - (1.0 - 2.0 * p) * r01));
         }
-        // bit_phase_flip: (1-p)*rho + p*(Y rho Y) -> swaps diagonals, flips sign of real off-diagonals
+
         {
             qpu::DensityMatrix dm(1);
             dm.apply_single_qubit(0, qpu::gates::Ry(th));
@@ -355,7 +324,7 @@ int main() {
             max_chan_err = std::max(max_chan_err, std::abs(std::real(dm.at(0, 0)) - ((1.0 - p) * r00 + p * r11)));
             max_chan_err = std::max(max_chan_err, std::abs(std::real(dm.at(0, 1)) - (1.0 - 2.0 * p) * r01));
         }
-        // amplitude_damping(gamma): rho11 -> (1-gamma)*rho11, rho01 -> sqrt(1-gamma)*rho01
+
         {
             qpu::DensityMatrix dm(1);
             dm.apply_single_qubit(0, qpu::gates::Ry(th));
@@ -363,7 +332,7 @@ int main() {
             max_chan_err = std::max(max_chan_err, std::abs(std::real(dm.at(1, 1)) - (1.0 - p) * r11));
             max_chan_err = std::max(max_chan_err, std::abs(std::real(dm.at(0, 1)) - std::sqrt(1.0 - p) * r01));
         }
-        // phase_damping(lambda): rho11 invariant, rho01 -> sqrt(1-lambda)*rho01
+
         {
             qpu::DensityMatrix dm(1);
             dm.apply_single_qubit(0, qpu::gates::Ry(th));
@@ -372,7 +341,7 @@ int main() {
             max_chan_err = std::max(max_chan_err, std::abs(std::real(dm.at(0, 1)) - std::sqrt(1.0 - p) * r01));
         }
     }
-    // Scale-invariant large-time-unit check (ensures dimensionless x_phi = duration/T_phi is not dropped).
+
     {
         qpu::DensityMatrix dm_big(1);
         dm_big.apply_single_qubit(0, qpu::gates::H());
@@ -384,7 +353,6 @@ int main() {
           max_thermal_err < 1e-13 && max_depol_err < 1e-13 && max_chan_err < 1e-13,
           "Open-system Kraus completeness, analytic T1/T2 decay, 5 noise factories, and depolarizing conversion");
 
-    // 5. Live Randomized 3-Qubit Bit-Flip QEC (100 random continuous states)
     double min_qec_fid = 1.0;
     bool qec_diag_ok = true;
     for (int trial = 0; trial < 100; ++trial) {
@@ -396,7 +364,6 @@ int main() {
     }
     check(qec_diag_ok && min_qec_fid > 1.0 - 1e-12, "Randomized 3-qubit bit-flip QEC");
 
-    // 6. Live Randomized Deutsch-Jozsa (both constant and balanced affine) & Grover
     double max_dj_err = 0.0;
     for (std::size_t n = 3; n <= 5; ++n) {
         for (int c_val : {0, 1}) {
@@ -406,7 +373,7 @@ int main() {
         }
     }
     for (int trial = 0; trial < 20; ++trial) {
-        const std::size_t n = 3 + static_cast<std::size_t>(trial % 3); // n = 3..5
+        const std::size_t n = 3 + static_cast<std::size_t>(trial % 3);
         const std::size_t s = 1 + static_cast<std::size_t>(rng() % ((std::size_t{1} << n) - 1));
         const int b = static_cast<int>(rng() & 1U);
         const auto probs = qpu::algo::deutsch_jozsa_probabilities(n, [s, b](std::size_t x) {
@@ -417,7 +384,7 @@ int main() {
     }
     double max_grover_err = 0.0;
     for (int trial = 0; trial < 30; ++trial) {
-        const std::size_t n = 4 + static_cast<std::size_t>(trial % 3); // n = 4..6
+        const std::size_t n = 4 + static_cast<std::size_t>(trial % 3);
         const std::size_t N = std::size_t{1} << n;
         const std::size_t target = static_cast<std::size_t>(rng() % N);
         const std::size_t k = static_cast<std::size_t>(rng() % 17);
@@ -429,7 +396,6 @@ int main() {
     check(max_dj_err < 1e-12 && max_grover_err < 1e-12,
           "Randomized Deutsch-Jozsa affine oracles and Grover rotation");
 
-    // 7. Live Genuine Statevector QPE Order Finding across random coprime bases (N=15, 21)
     bool qpe_ok = true;
     int qpe_trials = 0;
     for (std::uint64_t N : {std::uint64_t{15}, std::uint64_t{21}}) {
@@ -453,7 +419,7 @@ int main() {
             if (!r_opt || qpu::algo::mod_pow(a, *r_opt, N) != 1) {
                 qpe_ok = false;
             } else {
-                // Verify minimality of recovered order
+
                 for (std::uint64_t d = 1; d < *r_opt; ++d) {
                     if (qpu::algo::mod_pow(a, d, N) == 1) qpe_ok = false;
                 }
@@ -461,7 +427,7 @@ int main() {
             ++qpe_trials;
         }
     }
-    // Explicitly verify shor_postprocess factor extraction, classical retry paths, and 64-bit mod_pow.
+
     const auto sp15 = qpu::algo::shor_postprocess(7, 15, 4);
     const auto sp21 = qpu::algo::shor_postprocess(2, 21, 6);
     const auto sp21_triv = qpu::algo::shor_postprocess(5, 21, 6);
@@ -474,9 +440,6 @@ int main() {
                          !sp21_triv.success && !sp_odd.success && !sp_bad_r.success && big_mod_ok;
     check(qpe_ok && post_ok, "Statevector QPE (permutation oracle) order finding and Shor post-processing");
 
-    // 8. Live BB84 QBER: deterministic extremes (q=0, q=1) + 5 randomized rates in [0.05, 1.0]
-    // Restricting random q_eve >= 0.05 guarantees expected errors >= 125 so Gaussian z-bounds hold
-    // without Poisson-regime flakiness near q_eve = 0.
     const auto bb84_clean = qpu::algo::simulate_bb84(20000, 0.0, rng);
     const auto bb84_full = qpu::algo::simulate_bb84(20000, 1.0, rng);
     double max_bb84_z = 0.0;
@@ -492,8 +455,6 @@ int main() {
     check(bb84_clean.qber == 0.0 && !bb84_clean.aborted && bb84_full.aborted && max_bb84_z < 4.5,
           "Randomized BB84 QBER within statistical bound of q/4");
 
-
-    // 9. QFT vs Exact DFT Matrix (Full Complex Amplitudes)
     double max_qft_amp_err = 0.0;
     for (std::size_t n = 2; n <= 6; ++n) {
         const std::size_t N = std::size_t{1} << n;
@@ -517,7 +478,6 @@ int main() {
     }
     check(max_qft_amp_err < 1e-13, "QFT complex amplitude agreement with exact DFT matrix");
 
-    // 10. Teleportation Feed-Forward & Haar-Averaged Thermal Fidelity
     double max_tele_ideal_err = 0.0;
     for (int trial = 0; trial < 20; ++trial) {
         const auto prep = qpu::gates::matmul(qpu::gates::Rz(ang_dist(rng)), qpu::gates::Ry(ang_dist(rng)));
@@ -537,11 +497,9 @@ int main() {
     check(max_tele_ideal_err < 1e-13 && max_tele_avg_err < 1e-13 && std::abs(f_ablation - 0.5) < 1e-13,
           "Teleportation feed-forward recovery, Haar-averaged thermal formula, and no-classical-bits ablation");
 
-
-    // 11. Multi-Qubit DensityMatrix::apply_cnot Equivalence & NaN Parameter Rejection
     double max_dm_cnot_err = 0.0;
     for (int trial = 0; trial < 40; ++trial) {
-        const std::size_t n = 2 + static_cast<std::size_t>(trial % 3); // n = 2..4
+        const std::size_t n = 2 + static_cast<std::size_t>(trial % 3);
         const auto prep_c = random_circuit(n, 8, rng);
         qpu::Statevector sv_ref(n);
         sv_ref.run(prep_c);
@@ -577,20 +535,17 @@ int main() {
     check(max_dm_cnot_err < 1e-13 && nan_rejected == 5,
           "Multi-qubit DensityMatrix::apply_cnot equivalence and NaN parameter rejection");
 
-
-    // 12. Post-Measurement Collapse, Renormalization (p not in {0,1}), and Exact Projection
     double max_meas_norm_err = 0.0;
     double max_meas_proj_err = 0.0;
     int nontrivial_meas = 0;
     for (int trial = 0; trial < 100; ++trial) {
-        const std::size_t n = 1 + static_cast<std::size_t>(trial % 5); // n = 1..5
+        const std::size_t n = 1 + static_cast<std::size_t>(trial % 5);
         qpu::Statevector sv(n);
         if (n == 1) {
-            const double th = 0.5 + u01(rng) * (qpu::kPi - 1.0); // p0 in [~0.06, ~0.94]
+            const double th = 0.5 + u01(rng) * (qpu::kPi - 1.0);
             sv.apply_single_qubit(0, qpu::gates::Ry(th));
         } else {
-            // Seed every qubit into a non-trivial superposition before random gates so
-            // random collapses overwhelmingly exercise p not in {0, 1} without CI flakiness.
+
             for (std::size_t q = 0; q < n; ++q) {
                 sv.apply_single_qubit(q, qpu::gates::Ry(0.6 + u01(rng) * (qpu::kPi - 1.2)));
             }
@@ -617,7 +572,7 @@ int main() {
             max_meas_proj_err = std::max(max_meas_proj_err, std::abs(sv.amplitudes()[i] - expected));
         }
     }
-    // Extreme-skew measurement edge cases (p1 = 0 and p1 ~ 1e-14): never collapse to zero norm.
+
     {
         qpu::Statevector sv_zero(1);
         const int m0 = sv_zero.measure_qubit(0, rng);
@@ -632,14 +587,12 @@ int main() {
     check(nontrivial_meas >= 50 && max_meas_norm_err < 1e-13 && max_meas_proj_err < 1e-13,
           "Mid-circuit measurement renormalization (p not in {0,1}) and exact projection");
 
-    // 13. Metamorphic Testing (MorphQ-inspired algebraic invariants without external oracle)
     double max_mr_relabel_err = 0.0;
     double max_mr_id_err = 0.0;
     double max_mr_tensor_err = 0.0;
 
-    // Qubit-relabeling equivariance (permuting wires commutes with execution)
     for (int trial = 0; trial < 40; ++trial) {
-        const std::size_t n = 3 + static_cast<std::size_t>(trial % 3); // n = 3..5
+        const std::size_t n = 3 + static_cast<std::size_t>(trial % 3);
         const auto c = random_circuit(n, 14, rng);
         std::vector<std::size_t> perm(n);
         std::iota(perm.begin(), perm.end(), 0);
@@ -664,7 +617,6 @@ int main() {
         }
     }
 
-    // Identity-pair insertion invariance (inserting G * G^dagger leaves amplitudes invariant)
     for (int trial = 0; trial < 40; ++trial) {
         const std::size_t n = 3 + static_cast<std::size_t>(trial % 3);
         const auto c = random_circuit(n, 12, rng);
@@ -693,7 +645,6 @@ int main() {
         }
     }
 
-    // Separable tensor-product factorization (disjoint subcircuits yield psi_A (x) psi_B)
     for (int trial = 0; trial < 30; ++trial) {
         const std::size_t nA = 2, nB = 3;
         const auto cA = random_circuit(nA, 10, rng);
@@ -721,7 +672,6 @@ int main() {
     check(max_mr_relabel_err < 1e-13 && max_mr_id_err < 1e-13 && max_mr_tensor_err < 1e-13,
           "Metamorphic relations (qubit relabeling, identity insertion, tensor-product factorization)");
 
-    // 14. API Boundary, Undefined-Behavior & Input-Validation Guards
     int guard_ok = 0;
     const int total_guards = 21;
     const double pinf = std::numeric_limits<double>::infinity();
@@ -758,7 +708,6 @@ int main() {
     expect_throw([] { (void)qpu::algo::teleportation_fidelity_thermal(qpu::gates::I(), 50.0, 120.0, 0.0, true); });
     expect_throw([] { qpu::CircuitMetrics m{}; (void)qpu::estimate_error_budget(m, -1.0, 50.0, 0.005); });
 
-    // Confirm shift-safe behavior on wide bitstrings (width > 64) and large QFT IR circuits (n > 64).
     const bool wide_shift_ok = (qpu::Statevector::to_bitstring(5, 80).size() == 80) &&
                                (qpu::algo::build_qft_circuit(70, false).ops().size() == 70 + (70 * 69) / 2);
 
@@ -768,7 +717,6 @@ int main() {
     check(guard_ok == total_guards && nan_unitary_rejected && wide_shift_ok,
           "API boundary, constructor UB, NaN/Inf angle, empty Kraus, and OOB guards");
 
-    // 15. Bell/GHZ Entanglement & Dual-Path Shot Histogram Calibration (dim <= 65536 and dim > 65536)
     qpu::Statevector sv_ghz(5);
     sv_ghz.apply_h(0);
     for (std::size_t q = 0; q + 1 < 5; ++q) sv_ghz.apply_cnot(q, q + 1);
@@ -781,7 +729,6 @@ int main() {
     const std::size_t c11111 = ghz_counts.count("11111") ? ghz_counts.at("11111") : 0;
     const double ghz_z = std::abs(static_cast<double>(c00000) / 20000.0 - 0.5) / std::sqrt(0.25 / 20000.0);
 
-    // Exercise the sparse unordered_map histogram branch (n = 17 => dim = 131072 > 65536)
     qpu::Statevector sv_large(17);
     sv_large.apply_h(0);
     for (std::size_t q = 0; q + 1 < 17; ++q) sv_large.apply_cnot(q, q + 1);
@@ -796,7 +743,6 @@ int main() {
           ghz_z < 4.5 && large_ghz_only,
           "GHZ entanglement and dual-path sample_counts histogram calibration");
 
-    // 16. Deterministic Transpilation Budget, Error-Budget Model & Teleportation Bisection
     const auto qft4 = qpu::algo::build_qft_circuit(4, true);
     const auto tr_a2a = qpu::Transpiler::transpile_to_ibm_native(qft4, qpu::CouplingMap::all_to_all(4));
     const auto tr_lin = qpu::Transpiler::transpile_to_ibm_native(qft4, qpu::CouplingMap::linear_chain(4));

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Reproducible compiler symbol-table, auto-vectorization, and -fcx-limited-range audit
-# backing Section 3.2 of qpu_vm_technical_report.pdf.
 set -euo pipefail
 
 CXX="${CXX:-g++}"
@@ -8,8 +6,6 @@ TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TMPDIR"' EXIT
 
 cat > "$TMPDIR/sv_only_qft.cpp" << 'EOF'
-#include "qpu/algorithms.hpp"
-#include <iostream>
 int main() {
     auto c = qpu::algo::build_qft_circuit(16, true);
     qpu::Statevector sv(16);

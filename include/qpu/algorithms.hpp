@@ -21,17 +21,10 @@
 
 namespace qpu::algo {
 
-// Simulates quantum teleportation of a pure 1-qubit state |psi> = prep_gate|0> across a
-// 3-qubit density matrix (q0 = payload, q1 = Alice half of Bell pair, q2 = Bob half).
-//
-// While Alice's 2 classical measurement bits travel over fiber for duration `t_delay`,
-// Bob's stored qubit (q2) suffers zero-temperature thermal relaxation with constants (t1, t2).
-// Setting `use_classical_bits = false` performs the no-signaling ablation (average F = 0.5).
 inline double teleportation_fidelity_thermal(
     const Matrix2x2& prep_gate, double t1, double t2, double t_delay,
     bool use_classical_bits = true) {
-    // Enforce physicality and finiteness even when t_delay == 0.0 so invalid noise
-    // parameters can never slip past the API boundary silently.
+
     if (!std::isfinite(t1) || !std::isfinite(t2) || !std::isfinite(t_delay) ||
         !(t1 > 0.0) || !(t2 > 0.0) || !(t_delay >= 0.0)) {
         throw std::invalid_argument("T1, T2 must be finite positive and t_delay finite non-negative.");
@@ -41,36 +34,32 @@ inline double teleportation_fidelity_thermal(
     }
 
     DensityMatrix dm(3);
-    // 1. Prepare payload state on q0 and Bell pair (|00> + |11>)/sqrt(2) on (q1, q2).
+
     dm.apply_single_qubit(0, prep_gate);
     dm.apply_single_qubit(1, gates::H());
     dm.apply_cnot(1, 2);
 
-    // 2. Apply thermal decoherence on Bob's memory qubit (q2) during classical transit.
     if (t_delay > 0.0) {
         dm.apply_thermal_relaxation(2, t1, t2, t_delay);
     }
 
-    // 3. Alice performs a Bell-basis measurement on (q0, q1).
     dm.apply_cnot(0, 1);
     dm.apply_single_qubit(0, gates::H());
 
-    // 4. Average Bob's post-correction reduced density matrix across all 4 measurement
-    //    branches (m0, m1) in {0, 1}^2 without needing Monte Carlo sampling.
     DensityMatrix bob(1);
     bob.at(0, 0) = bob.at(0, 1) = bob.at(1, 0) = bob.at(1, 1) = Complex{0.0, 0.0};
 
     for (std::size_t m0 = 0; m0 < 2; ++m0) {
         for (std::size_t m1 = 0; m1 < 2; ++m1) {
             const std::size_t prefix = m0 | (m1 << 1);
-            // Extract unnormalized conditional 2x2 state on Bob's qubit (bit 2).
+
             Matrix2x2 sub{};
             for (std::size_t b0 = 0; b0 < 2; ++b0) {
                 for (std::size_t b1 = 0; b1 < 2; ++b1) {
                     sub[b0][b1] = dm.at(prefix | (b0 << 2), prefix | (b1 << 2));
                 }
             }
-            // Apply Pauli feed-forward correction Z^{m0} * X^{m1} when classical bits arrive.
+
             Matrix2x2 corr = gates::I();
             if (use_classical_bits) {
                 if (m1 == 1) corr = gates::matmul(gates::X(), corr);
@@ -85,24 +74,19 @@ inline double teleportation_fidelity_thermal(
         }
     }
 
-    // 5. Uncompute prep_gate so the <psi|rho_bob|psi> overlap equals P(|0>) = bob.at(0, 0).
     bob.apply_single_qubit(0, gates::adjoint(prep_gate));
     return bob.probability_of_basis(0);
 }
 
-// Exact Haar-averaged teleportation fidelity over all pure single-qubit states.
-// Because the 6 Pauli eigenstates {|0>, |1>, |+>, |->, |+i>, |-i>} form a spherical 3-design,
-// averaging their fidelities reproduces the exact continuous Haar integral:
-//   F_bar(t) = 1/2 + (1/6) * exp(-t / T1) + (1/3) * exp(-t / T2).
 inline double teleportation_average_fidelity_thermal(
     double t1, double t2, double t_delay, bool use_classical_bits = true) {
     const std::array<Matrix2x2, 6> cardinal_preps = {
-        gates::I(),                            // |0>
-        gates::X(),                            // |1>
-        gates::H(),                            // |+>
-        gates::matmul(gates::Z(), gates::H()), // |->
-        gates::Rx(-kPi * 0.5),                 // |+i>
-        gates::Rx(kPi * 0.5)                   // |-i>
+        gates::I(),
+        gates::X(),
+        gates::H(),
+        gates::matmul(gates::Z(), gates::H()),
+        gates::Rx(-kPi * 0.5),
+        gates::Rx(kPi * 0.5)
     };
     double sum = 0.0;
     for (const auto& prep : cardinal_preps) {
@@ -111,8 +95,6 @@ inline double teleportation_average_fidelity_thermal(
     return sum / 6.0;
 }
 
-// Solves F_bar(t_max) = target_fidelity via deterministic bisection over [0, upper_bound_us].
-// Used to determine the maximum classical feed-forward latency sustaining F_bar > 2/3.
 inline double solve_teleportation_max_delay(
     double t1, double t2, double target_fidelity = 2.0 / 3.0, int iterations = 80) {
     if (!std::isfinite(t1) || !std::isfinite(t2) || !std::isfinite(target_fidelity) ||
@@ -136,9 +118,6 @@ inline double solve_teleportation_max_delay(
     return 0.5 * (lo + hi);
 }
 
-// Executes the Deutsch-Jozsa algorithm on `n_inputs` query qubits plus 1 phase-kickback ancilla.
-// Constant oracles return P(0...0) = 1; balanced affine oracles f(x) = s.x + b (mod 2)
-// concentrate probability 1.0 onto basis state |s> (so P(0...0) = 0).
 inline std::vector<double> deutsch_jozsa_probabilities(
     std::size_t n_inputs, const std::function<int(std::size_t)>& oracle_f) {
     if (n_inputs == 0 || n_inputs + 1 > Statevector::kMaxQubits) {
@@ -147,13 +126,11 @@ inline std::vector<double> deutsch_jozsa_probabilities(
     Statevector sv(n_inputs + 1);
     const std::size_t anc = n_inputs;
 
-    // Prepare |+...+> on inputs and |-> = H X |0> on the ancilla for phase kickback.
     sv.apply_x(anc);
     for (std::size_t q = 0; q <= n_inputs; ++q) {
         sv.apply_h(q);
     }
 
-    // Apply reversible oracle |x>|y> -> |x>|y XOR f(x)> by swapping ancilla 0/1 pairs when f(x) == 1.
     const std::size_t input_dim = std::size_t{1} << n_inputs;
     const std::size_t anc_mask = std::size_t{1} << anc;
     auto amps = sv.mutable_amplitudes();
@@ -163,12 +140,10 @@ inline std::vector<double> deutsch_jozsa_probabilities(
         }
     }
 
-    // Apply final Hadamard layer on the input register to interfere amplitudes.
     for (std::size_t q = 0; q < n_inputs; ++q) {
         sv.apply_h(q);
     }
 
-    // Trace out the ancilla qubit to obtain marginal input-register probabilities.
     std::vector<double> probs(input_dim, 0.0);
     for (std::size_t x = 0; x < input_dim; ++x) {
         probs[x] = std::norm(amps[x]) + std::norm(amps[x | anc_mask]);
@@ -176,11 +151,6 @@ inline std::vector<double> deutsch_jozsa_probabilities(
     return probs;
 }
 
-// Simulates Grover amplitude amplification for a single marked item `target` in N = 2^n states.
-// Each iteration executes:
-//   1. Phase oracle:  amps[target] -> -amps[target]
-//   2. Diffusion (inversion about the mean): amps[i] -> 2 * mean(amps) - amps[i]
-// Analytically yields P_k(target) = sin^2((2k + 1) * arcsin(1 / sqrt(N))).
 inline double grover_target_probability(
     std::size_t n_qubits, std::size_t target, std::size_t iterations) {
     Statevector sv(n_qubits);
@@ -204,15 +174,12 @@ inline double grover_target_probability(
     return std::norm(amps[target]);
 }
 
-// Builds the standard O(n^2) Quantum Fourier Transform circuit (little-endian convention).
-// With `do_swaps = true`, the circuit matrix matches the exact unitary DFT:
-//   F[y][x] = (1 / sqrt(2^n)) * exp(+2*pi*i * x * y / 2^n).
 inline Circuit build_qft_circuit(std::size_t n_qubits, bool do_swaps = true) {
     Circuit c(n_qubits);
     for (std::size_t j = n_qubits; j-- > 0;) {
         c.h(j);
         for (std::size_t k = 0; k < j; ++k) {
-            // std::ldexp computes pi * 2^(-(j - k)) without 64-bit integer shift UB.
+
             const double angle = std::ldexp(kPi, -static_cast<int>(j - k));
             c.cphase(k, j, angle);
         }
@@ -225,7 +192,6 @@ inline Circuit build_qft_circuit(std::size_t n_qubits, bool do_swaps = true) {
     return c;
 }
 
-// Applies the exact inverse QFT (adjoint of build_qft_circuit) in place on qubits [0..n_counting-1].
 inline void apply_inverse_qft(Statevector& sv, std::size_t n_counting) {
     if (n_counting == 0 || n_counting > sv.num_qubits()) {
         throw std::invalid_argument("n_counting must be in [1, sv.num_qubits()].");
@@ -242,8 +208,6 @@ inline void apply_inverse_qft(Statevector& sv, std::size_t n_counting) {
     }
 }
 
-// Overflow-safe 64-bit modular multiplication (a * b) mod `mod` using portable binary addition
-// so mod_pow never overflows uint64_t when mod > 2^32 (works identically on GCC, Clang, MSVC).
 inline std::uint64_t mul_mod(std::uint64_t a, std::uint64_t b, std::uint64_t mod) {
     if (mod == 0) {
         throw std::invalid_argument("Modulus must be strictly positive.");
@@ -261,7 +225,6 @@ inline std::uint64_t mul_mod(std::uint64_t a, std::uint64_t b, std::uint64_t mod
     return res;
 }
 
-// Computes (base^exp) mod `mod` via binary exponentiation in O(log exp) modular multiplications.
 inline std::uint64_t mod_pow(std::uint64_t base, std::uint64_t exp, std::uint64_t mod) {
     if (mod == 0) {
         throw std::invalid_argument("Modulus must be strictly positive.");
@@ -276,8 +239,6 @@ inline std::uint64_t mod_pow(std::uint64_t base, std::uint64_t exp, std::uint64_
     return res;
 }
 
-// Continued-fraction convergent search: finds the closest rational approximation p/q to
-// num/den subject to denominator bound q <= max_den (used to extract order r from QPE peaks).
 inline std::pair<std::uint64_t, std::uint64_t> limit_denominator(
     std::uint64_t num, std::uint64_t den, std::uint64_t max_den) {
     if (den == 0 || max_den == 0) {
@@ -301,7 +262,7 @@ inline std::pair<std::uint64_t, std::uint64_t> limit_denominator(
         n = d;
         d = rem;
     }
-    // Check the best semiconvergent boundary candidate with q <= max_den.
+
     const std::uint64_t k = (max_den - q0) / q1;
     const std::uint64_t pb = p0 + k * p1;
     const std::uint64_t qb = q0 + k * q1;
@@ -311,8 +272,6 @@ inline std::pair<std::uint64_t, std::uint64_t> limit_denominator(
     return (errb < err1) ? std::make_pair(pb, qb) : std::make_pair(p1, q1);
 }
 
-// Reduces any valid multiple r of the true multiplicative order down to the minimal positive
-// divisor d dividing r such that a^d == 1 (mod N).
 inline std::uint64_t minimize_order(std::uint64_t a, std::uint64_t N, std::uint64_t r) {
     for (std::uint64_t d = 1; d <= r; ++d) {
         if (r % d == 0 && mod_pow(a, d, N) == 1) return d;
@@ -320,9 +279,6 @@ inline std::uint64_t minimize_order(std::uint64_t a, std::uint64_t N, std::uint6
     return r;
 }
 
-// Recovers the multiplicative order r of a modulo N from measured QPE histogram peaks.
-// Handles reduced fractions s/r where gcd(s, r) > 1 by combining candidate sub-denominators
-// through pairwise and cumulative least common multiples (LCM).
 inline std::optional<std::uint64_t> recover_order(
     const std::vector<std::pair<std::uint64_t, std::size_t>>& peaks_desc,
     std::uint64_t a, std::uint64_t N, std::size_t t_counting, std::size_t top_k = 10) {
@@ -344,7 +300,7 @@ inline std::optional<std::uint64_t> recover_order(
             for (const auto d : sub_denoms) {
                 const std::uint64_t g = std::gcd(d, r_prime);
                 const std::uint64_t q = d / g;
-                // Overflow-safe check: only evaluate LCM when lcm(d, r_prime) <= N.
+
                 if (q <= N / r_prime) {
                     const std::uint64_t c = q * r_prime;
                     if (mod_pow(a, c, N) == 1) {
@@ -374,12 +330,6 @@ inline std::optional<std::uint64_t> recover_order(
     return std::nullopt;
 }
 
-// Statevector Quantum Phase Estimation (QPE) for order finding using an exact unitary
-// modular-multiplication permutation oracle U_a |y> = |(a * y) mod N> (identity for y >= N).
-//
-// Register layout:
-//   qubits [0 .. t_counting - 1]:          counting register (initialized to H^{\otimes t}|0>)
-//   qubits [t_counting .. t_counting+nw-1]: work register (initialized to |1>)
 inline std::vector<double> qpe_order_finding_distribution(
     std::uint64_t a, std::uint64_t N, std::size_t t_counting) {
     if (N < 3 || a == 0 || std::gcd(a, N) != 1) {
@@ -395,15 +345,11 @@ inline std::vector<double> qpe_order_finding_distribution(
     }
     Statevector sv(total_qubits);
 
-    // Initialize work register to |1> (bit t_counting = 1) and counting register to uniform superposition.
     sv.apply_x(t_counting);
     for (std::size_t j = 0; j < t_counting; ++j) {
         sv.apply_h(j);
     }
 
-    // Apply exact unitary controlled-U_{a^{2^j}} permutation for each counting qubit j.
-    // Because gcd(a, N) == 1, multiplying by mult = a^{2^j} mod N is a bijection on [0, N - 1],
-    // guaranteeing exact unitarity without needing reversible modular-adder gate decomposition.
     const std::size_t M = std::size_t{1} << t_counting;
     const std::size_t W = std::size_t{1} << n_work;
     auto amps = sv.mutable_amplitudes();
@@ -427,10 +373,8 @@ inline std::vector<double> qpe_order_finding_distribution(
         }
     }
 
-    // Apply exact inverse QFT on counting register [0 .. t_counting - 1].
     apply_inverse_qft(sv, t_counting);
 
-    // Marginalize over the work register to obtain the counting-register measurement distribution.
     std::vector<double> probs(M, 0.0);
     for (std::size_t c = 0; c < M; ++c) {
         double p = 0.0;
@@ -442,7 +386,6 @@ inline std::vector<double> qpe_order_finding_distribution(
     return probs;
 }
 
-// Classical post-processing output for Shor's factoring algorithm.
 struct ShorFactorResult {
     bool success{false};
     std::uint64_t order{0};
@@ -451,8 +394,6 @@ struct ShorFactorResult {
     std::string reason;
 };
 
-// Converts an even multiplicative order r into non-trivial factors via gcd(a^(r/2) +/- 1, N).
-// Explicitly detects and reports the classical failure conditions: odd order or a^(r/2) == -1 (mod N).
 inline ShorFactorResult shor_postprocess(std::uint64_t a, std::uint64_t N, std::uint64_t r) {
     if (N < 3 || r == 0 || a == 0 || std::gcd(a, N) != 1) {
         throw std::invalid_argument("Shor post-processing requires N >= 3, r > 0, a > 0, and gcd(a, N) == 1.");
@@ -474,7 +415,6 @@ inline ShorFactorResult shor_postprocess(std::uint64_t a, std::uint64_t N, std::
     return {false, r, 1, N, "trivial gcd"};
 }
 
-// Summary statistics of a BB84 Quantum Key Distribution (QKD) simulation run.
 struct BB84Report {
     std::size_t total_qubits{0};
     std::size_t sifted_bits{0};
@@ -483,13 +423,6 @@ struct BB84Report {
     bool aborted{false};
 };
 
-// Simulates BB84 key exchange under an intercept-resend eavesdropper (Eve) acting on each
-// transmitted photon with probability `eve_intercept_prob` (q).
-//
-// Analytic QBER derivation:
-//   When Alice and Bob pick matching bases (50% of transmissions), an intercepting Eve picks
-//   the wrong basis with probability 1/2, randomizing Bob's measurement so he flips the bit
-//   with probability 1/2. Thus expected QBER = q * (1/2) * (1/2) = q / 4 (25% at q = 1).
 inline BB84Report simulate_bb84(
     std::size_t num_qubits, double eve_intercept_prob, std::mt19937_64& rng,
     double abort_threshold = 0.11) {
@@ -502,20 +435,18 @@ inline BB84Report simulate_bb84(
 
     std::size_t sifted = 0;
     std::size_t errors = 0;
-    // Reuse a single 1-qubit Statevector buffer across all photons (zero inner heap allocations).
+
     Statevector q(1);
 
     for (std::size_t i = 0; i < num_qubits; ++i) {
         const int a_bit = bit_dist(rng);
-        const int a_basis = bit_dist(rng); // 0 = Z basis {|0>, |1>}, 1 = X basis {|+>, |->}
+        const int a_basis = bit_dist(rng);
         const int b_basis = bit_dist(rng);
 
-        // Alice prepares her qubit in her chosen bit and basis.
         q.reset();
         if (a_bit == 1) q.apply_x(0);
         if (a_basis == 1) q.apply_h(0);
 
-        // Optional intercept-resend attack by Eve in a randomly guessed basis.
         if (real_dist(rng) < eve_intercept_prob) {
             const int e_basis = bit_dist(rng);
             if (e_basis == 1) q.apply_h(0);
@@ -525,11 +456,9 @@ inline BB84Report simulate_bb84(
             if (e_basis == 1) q.apply_h(0);
         }
 
-        // Bob measures in his randomly chosen basis.
         if (b_basis == 1) q.apply_h(0);
         const int b_bit = q.measure_qubit(0, rng);
 
-        // Public basis reconciliation (sifting): keep only rounds where Alice and Bob matched.
         if (a_basis == b_basis) {
             ++sifted;
             if (b_bit != a_bit) ++errors;
@@ -540,4 +469,4 @@ inline BB84Report simulate_bb84(
     return {num_qubits, sifted, errors, qber, qber > abort_threshold};
 }
 
-} // namespace qpu::algo
+}

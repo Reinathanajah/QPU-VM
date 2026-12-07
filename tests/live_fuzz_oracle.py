@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""Live dynamic verification harness for qpu-vm.
 
-Drives a persistent `./build/qpu_vm --live` subprocess over stdin/stdout and performs:
-1. Differential fuzzing of 100 random circuits (logical + Heavy-Hex/Linear transpiled)
-   against a cross-implementation matrix-free NumPy tensor-contraction reference (same gate conventions/endianness).
-2. Live CPTP physicality checks (Hermiticity, positive semi-definiteness via eigenvalues,
-   unit trace, and purity bounds) over 100 random (theta, T1, T2, delay) configurations.
-3. Live Monte Carlo shot-scaling verification against analytic standard error sqrt(p(1-p)/S).
-4. Live randomized QEC error injection and BB84/Shor interactive protocol execution.
-"""
 
 import math
 import pathlib
@@ -49,7 +40,7 @@ def ref_1q_matrix(name: str, angle: float = 0.0) -> np.ndarray:
 
 
 def ref_apply_1q(psi: np.ndarray, n: int, q: int, U: np.ndarray) -> np.ndarray:
-    # Little-endian: qubit q is axis (n - 1 - q) in shape (2,)*n
+
     t = psi.reshape([2] * n)
     ax = n - 1 - q
     t = np.tensordot(U, t, axes=([1], [ax]))
@@ -58,7 +49,7 @@ def ref_apply_1q(psi: np.ndarray, n: int, q: int, U: np.ndarray) -> np.ndarray:
 
 
 def ref_apply_2q(psi: np.ndarray, n: int, name: str, c: int, t_q: int, angle: float = 0.0) -> np.ndarray:
-    # Vectorized NumPy tensor slicing (zero Python bit loops)
+
     t = psi.reshape([2] * n).copy()
     ac, at = n - 1 - c, n - 1 - t_q
     if name == "swap":
@@ -109,7 +100,7 @@ def main() -> None:
     rng = random.SystemRandom()
     vm = LiveVM(BIN)
 
-    # 1. Live Differential Fuzzing: 100 random circuits (logical + transpiled) vs NumPy reference
+
     max_logical_err = 0.0
     max_amp_err = 0.0
     max_transpile_err = 0.0
@@ -173,7 +164,7 @@ def main() -> None:
         err_tr = float(np.max(np.abs(p_ref - p_tr)))
         max_transpile_err = max(max_transpile_err, err_tr)
 
-    # 2. Live Randomized Open-System CPTP Verification (100 random thermal configs)
+
     max_herm_err = 0.0
     max_thermal_analytic_err = 0.0
     min_eigval = 1.0
@@ -208,7 +199,7 @@ def main() -> None:
         if resp.startswith("ERR"):
             unphysical_rejected += 1
 
-    # 3. Live Monte Carlo Shot-Scaling Verification on Ry(pi/3)|0> (exact P(1) = 0.25)
+
     vm.send("init 1")
     vm.send(f"ry 0 {math.pi / 3.0:.17g}")
     shot_results = []
@@ -220,7 +211,7 @@ def main() -> None:
         sigma = math.sqrt(0.25 * 0.75 / S)
         shot_results.append((S, p1_hat, err, sigma))
 
-    # 4. Live Randomized Mid-Circuit QEC (50 random angles & error sites)
+
     qec_min_fid = 1.0
     for _ in range(50):
         theta = rng.uniform(0.0, math.pi)
@@ -229,7 +220,7 @@ def main() -> None:
         fid = float(resp.split("F=")[1])
         qec_min_fid = min(qec_min_fid, fid)
 
-    # 4b. Live QFT vs Exact NumPy DFT (Full Complex Amplitudes)
+
     max_qft_err = 0.0
     for n_qft in [2, 3, 4, 5]:
         vm.send(f"init {n_qft}")
@@ -249,7 +240,7 @@ def main() -> None:
         psi_qft_ref = dft_mat @ psi_in
         max_qft_err = max(max_qft_err, float(np.max(np.abs(psi_qft_vm - psi_qft_ref))))
 
-    # 4c. Live REPL malformed-argument, negative-wrap, UB-init, trailing-token, and measure-desync guards
+
     vm.send("init 2")
     vm.send("h 0")
     bad_cmds = (
@@ -265,17 +256,17 @@ def main() -> None:
         "probs extra",
     )
     malformed_errs = sum(1 for bad_cmd in bad_cmds if vm.send(bad_cmd).startswith("ERR"))
-    # Verify strong exception safety: previous 2-qubit H|00> state remained intact after ERR commands
+
     post_err_probs = [float(x) for x in vm.send("probs").split()[1:]]
     assert len(post_err_probs) == 4 and abs(post_err_probs[0] - 0.5) < 1e-12 and abs(post_err_probs[1] - 0.5) < 1e-12
-    # Verify transpile is rejected after mid-circuit measure (preventing state/circuit desync)
+
     assert vm.send("measure 0").startswith("MEAS")
     if vm.send("transpile linear").startswith("ERR"):
         malformed_errs += 1
     assert vm.send("reset").startswith("OK")
     expected_malformed = len(bad_cmds) + 1
 
-    # 5. Live Interactive Shor & BB84
+
     shor15 = vm.send("shor 15 7 8")
     shor21_ok = vm.send("shor 21 2 10")
     shor21_fail = vm.send("shor 21 5 10")
@@ -320,7 +311,7 @@ def main() -> None:
     assert unphysical_rejected == 20
     assert qec_min_fid > 1.0 - 1e-12
 
-    # Explicitly assert 4-scale shot convergence and live Shor/BB84 protocol outputs
+
     for S, p1_hat, err, sigma in shot_results:
         assert 0.0 <= p1_hat <= 1.0
         assert err / sigma < 4.5, f"Shot calibration outlier at S={S}: z={err/sigma:.2f}"

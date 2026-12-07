@@ -19,9 +19,6 @@ struct DenseQftResult {
     std::vector<Complex> final_state;
 };
 
-// Apples-to-apples C++20 (-O3) dense Kronecker-product baseline for QFT.
-// Explicitly constructs each full 2^n x 2^n gate operator and multiplies it against the
-// 2^n statevector, demonstrating O(4^n) memory growth and O(n^2 * 4^n) time complexity.
 DenseQftResult run_dense_cpp_qft(std::size_t n) {
     const std::size_t dim = std::size_t{1} << n;
     std::vector<Complex> psi(dim, Complex{0.0, 0.0});
@@ -45,7 +42,7 @@ DenseQftResult run_dense_cpp_qft(std::size_t n) {
 
     const auto t0 = std::chrono::steady_clock::now();
     for (int j = static_cast<int>(n) - 1; j >= 0; --j) {
-        // Explicit dense 2^n x 2^n Hadamard operator on qubit j.
+
         std::fill(mat.begin(), mat.end(), Complex{0.0, 0.0});
         const std::size_t bit_j = std::size_t{1} << static_cast<std::size_t>(j);
         for (std::size_t i = 0; i < dim; ++i) {
@@ -59,7 +56,6 @@ DenseQftResult run_dense_cpp_qft(std::size_t n) {
         }
         apply_dense(mat);
 
-        // Explicit dense diagonal controlled-phase CP(theta) on (k, j).
         for (int k = 0; k < j; ++k) {
             const double theta = qpu::kPi / static_cast<double>(std::size_t{1} << static_cast<std::size_t>(j - k));
             const Complex phase{std::cos(theta), std::sin(theta)};
@@ -72,7 +68,7 @@ DenseQftResult run_dense_cpp_qft(std::size_t n) {
             apply_dense(mat);
         }
     }
-    // Explicit dense bit-reversal SWAP permutation matrices to match build_qft_circuit(n, true).
+
     for (std::size_t i = 0; i < n / 2; ++i) {
         const std::size_t j = n - 1 - i;
         const std::size_t mi = std::size_t{1} << i;
@@ -91,7 +87,7 @@ DenseQftResult run_dense_cpp_qft(std::size_t n) {
     return {ms, std::move(psi)};
 }
 
-} // namespace
+}
 
 int main() {
     std::cout << "n_qubits,dim,sv_ram_mb,dense_ram_mb,sv_time_ms,dense_time_ms,ratio\n";
@@ -102,7 +98,6 @@ int main() {
         const double dense_ram_mb =
             (static_cast<double>(sv.dim()) * static_cast<double>(sv.dim()) * sizeof(Complex)) / (1024.0 * 1024.0);
 
-        // Warmup run outside timing window to stabilize instruction cache and allocator pages.
         sv.reset();
         sv.run(circuit);
 
@@ -116,7 +111,7 @@ int main() {
             const auto t1 = std::chrono::steady_clock::now();
             sv_samples.push_back(std::chrono::duration<double, std::milli>(t1 - t0).count());
         }
-        // Use median runtime to suppress transient OS scheduler jitter.
+
         std::sort(sv_samples.begin(), sv_samples.end());
         const double sv_ms = sv_samples[sv_samples.size() / 2];
 
@@ -129,7 +124,7 @@ int main() {
             dense_samples.reserve(static_cast<std::size_t>(d_reps));
             for (int r = 0; r < d_reps; ++r) {
                 auto res = run_dense_cpp_qft(n);
-                // Cross-check numerical equivalence between dense baseline and matrix-free VM.
+
                 if (r == 0) {
                     double max_diff = 0.0;
                     for (std::size_t i = 0; i < sv.dim(); ++i) {

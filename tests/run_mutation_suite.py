@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
-"""Reproducible empirical mutation-testing harness for qpu-vm.
 
-Injects 33 distinct single-line faults (32 non-equivalent faults across all 6 header modules
-plus 1 explicitly labeled global-phase equivalent Pauli-Y negation) into temporary copies of
-the repository, compiles and runs `tests/live_property_suite.cpp`, records whether
-each mutant is KILLED_ASSERT, KILLED_CRASH, or SURVIVED, and optionally exports
-`data/mutation_report.csv`.
-
-Usage:
-    python3 tests/run_mutation_suite.py [--export-csv]
-"""
 
 import concurrent.futures
 import csv
@@ -22,9 +12,9 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-# Each entry: (id, module, category, description, rel_path, old_snippet, new_snippet, is_equivalent)
+
 MUTANTS = [
-    # --- Statevector kernels and guards (9 mutants) ---
+
     ("sv_1q_sign", "statevector.hpp", "1Q kernel", "Flip sign in 1Q real output term",
      "include/qpu/statevector.hpp",
      "(u00r * a0r - u00i * a0i) + (u01r * a1r - u01i * a1i),",
@@ -62,7 +52,7 @@ MUTANTS = [
      "if (bit_val != 0 && bit_val != 1) {",
      "if (false && bit_val != 0 && bit_val != 1) {", False),
 
-    # --- Density matrix and open-system noise (7 mutants) ---
+
     ("dm_t1_exp", "density_matrix.hpp", "Thermal", "Wrong T1 amplitude decay exponent (-t/T1 vs -t/2T1)",
      "include/qpu/density_matrix.hpp",
      "const double s1 = std::exp(-0.5 * duration / t1);",
@@ -92,7 +82,7 @@ MUTANTS = [
      "if (ops.empty()) throw std::invalid_argument(\"Kraus channel must contain at least one operator.\");",
      "if (false && ops.empty()) throw std::invalid_argument(\"Kraus channel must contain at least one operator.\");", False),
 
-    # --- Transpiler and routing (5 mutants) ---
+
     ("tr_h_angle", "transpiler.hpp", "Synthesis", "Wrong H decomposition Rz angle (pi/4 vs pi/2)",
      "include/qpu/transpiler.hpp",
      "out.rz(pq, kPi * 0.5);\n                    out.sx(pq);\n                    out.rz(pq, kPi * 0.5);",
@@ -114,7 +104,7 @@ MUTANTS = [
      "b.prob_error_free = std::pow(1.0 - p_2q, static_cast<double>(metrics.two_qubit_gates));",
      "b.prob_error_free = std::pow(1.0 - p_2q, static_cast<double>(metrics.single_qubit_gates));", False),
 
-    # --- Algorithms, QEC, and Gate Algebra (11 non-equivalent + 1 equivalent) ---
+
     ("algo_qft_sign", "algorithms.hpp", "QFT", "Flip QFT controlled-phase sign",
      "include/qpu/algorithms.hpp",
      "const double angle = std::ldexp(kPi, -static_cast<int>(j - k));",
